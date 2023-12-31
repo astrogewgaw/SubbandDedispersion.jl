@@ -1,0 +1,7 @@
+name = "SubbandDedispersion"
+uuid = "5447e0c7-7cb0-47da-bf04-7f6733444253"
+authors = ["Ujjwal Panda <ujjwalpanda97@gmail.com> and contributors"]
+version = "0.0.1"
+
+[compat]
+julia = "1.9"
