@@ -3,18 +3,20 @@ Subband dedispersion of radio dynamic spectra into a DM transform, as in
 PRESTO's `prepsubband` ([`dedisp`](@ref)): channels are first summed into
 subbands at a single subband DM, and the subbands then into each trial DM. Runs
 on a tiled, multithreaded engine driven by a precomputed
-[`SubbandPlan`](@ref).
+[`SubbandPlan`](@ref), on whole arrays or block by block
+([`SubbandDedisperser`](@ref)).
 """
 module SubbandDedispersion
 
 using LinearAlgebra: Adjoint, Transpose
 
-export SubbandPlan, dedisp, dedisp!, ndms, nsamples
+export SubbandPlan, SubbandDedisperser, dedisp, dedisp!, ndms, nsamples, process!, reset!
 
 include("plan.jl")
 include("kernels.jl")
 include("engine.jl")
 include("transpose.jl")
+include("stream.jl")
 
 """
     dedisp(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms, nsub; ds = 1, dmₛ = (dmₗ + dmₕ) / 2)
