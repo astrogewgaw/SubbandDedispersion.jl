@@ -1,1 +1,78 @@
-# SubbandDedispersion
+<div align="center">
+<h1><code>SubbandDedispersion.jl</code></h1>
+<h4><i>Subband dedispersion, in Julia.</i></h4>
+<br/>
+
+![License][license]
+![GitHub Stars][stars]
+[![Gitmoji Badge][gitmoji_badge]][gitmoji]
+
+<br/>
+</div>
+
+<div align="justify">
+
+This package implements the **subband dedispersion algorithm** in pure Julia, as used by `prepsubband` in [**`PRESTO`**][presto]. Direct dedispersion sums every frequency channel separately for every trial DM. Subband dedispersion splits the work into two stages instead:
+
+1. The $N_\nu$ channels are split into $N_s$ subbands of adjacent channels. Each subband is formed by summing its channels, after delaying each one at a single **subband DM** $\mathrm{DM}_s$, relative to the highest channel in that subband.
+2. Each trial DM $d$ is formed by summing the $N_s$ subbands, after delaying each one at DM $d$, relative to the top of the band.
+
+This cuts the work per output sample from about $N_\nu N_{\mathrm{DM}}$ additions to $N_\nu + N_s N_{\mathrm{DM}}$. The price is some smearing within each subband for DMs away from $\mathrm{DM}_s$. That is why searches split a wide DM range into several narrower ones, each with its own subband DM, as `DDplan.py` does in PRESTO.
+
+Install it by typing and running:
+
+```bash
+] add SubbandDedispersion
+```
+
+in the Julia REPL.
+
+## Usage
+
+```julia
+using SubbandDedispersion
+
+# I: an nf × nt dynamic spectrum, with the highest frequency channel first.
+# fₕ: centre of the highest channel (MHz), Δf: total bandwidth (MHz),
+# δt: sampling time (s), nsub: number of subbands (must divide nf).
+
+DMT = dedisp(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms, nsub)            # one column per DM
+DMT = dedisp(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms, nsub; ds = 2)    # downsampled subbands
+```
+
+Like `prepsubband`, the subband DM defaults to the midpoint of the DM range. Set it with the `dmₛ` keyword. With `ds > 1`, the subbands are downsampled by summing `ds` adjacent samples before the second stage. Delays follow PRESTO's conventions and its dispersion constant (`1 / 0.000241` MHz² pc⁻¹ cm³ s), rounded to the nearest sample, so they match `prepsubband`'s sample for sample.
+
+Only **fully dedispersed** samples are returned: every frequency channel contributes to each one. The output is an `nsamples × ndms` matrix, so each DM's time series is a contiguous column. Data too short to give even one such sample throws an `ArgumentError`.
+
+Both stages run on a tiled, SIMD-vectorised and multithreaded engine. Start Julia with `-t auto` to use every core. To dedisperse data repeatedly with the same parameters, build the plan once:
+
+```julia
+plan = SubbandPlan(fₕ, Δf, nf, δt, dms, nsub; ds = 1, dmₛ = 100.0)
+out = dedisp(I, plan)                       # nsamples(plan, nt) × ndms(plan)
+dedisp!(out, I, plan)                       # in place
+```
+
+The engine reads each channel's samples contiguously, so an `nf × nt` matrix is transposed once before dedispersion. If your data is already stored time-first (`nt × nf`, as `It`), pass it as a lazy transpose, `transpose(It)` or `It'`, and no copy is made:
+
+```julia
+out = dedisp(transpose(It), plan)
+```
+
+To dedisperse a long observation block by block, as `prepsubband` does, use a `SubbandDedisperser`. It keeps the samples that later outputs still need between blocks. Stacked in order, its outputs are exactly what `dedisp` gives on the whole observation:
+
+```julia
+sd = SubbandDedisperser(plan, UInt8)        # buffers the input as UInt8
+for block ∈ blocks                          # each an nf × nb matrix
+    out = process!(sd, block)               # every output sample now ready
+end
+```
+
+8-bit data is summed exactly into `Int32` outputs. Floating-point data keeps its own precision.
+
+</div>
+
+[gitmoji]: https://gitmoji.dev
+[presto]: https://github.com/scottransom/presto
+[gitmoji_badge]: https://img.shields.io/badge/gitmoji-%20😜%20😍-FFDD67.svg?style=for-the-badge
+[stars]: https://img.shields.io/github/stars/astrogewgaw/SubbandDedispersion.jl?style=for-the-badge
+[license]: https://img.shields.io/github/license/astrogewgaw/SubbandDedispersion.jl?style=for-the-badge

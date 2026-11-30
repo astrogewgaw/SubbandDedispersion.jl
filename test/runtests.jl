@@ -1,6 +1,160 @@
-using SubbandDedispersion
 using Test
+using Random
+using SubbandDedispersion
+
+const fₕ = 498.4375
+const Δf = 200.0
+const δt = 1.31072e-3
+
+wide(x::Integer) = Int(x)
+wide(x::Real) = Float64(x)
+
+"""Reference: both stages of subband dedispersion, one sample at a time."""
+function naive(It, p)
+    k = p.nf ÷ p.nsub
+    nout = nsamples(p, size(It, 1))
+    nds = nout + p.maxsub
+    S = [sum(wide(It[t+p.chandelays[c], c]) for c ∈ ((s-1)*k+1):(s*k)) for t ∈ 1:(nds*p.ds), s ∈ 1:p.nsub]
+    D = [sum(S[((u-1)*p.ds+1):(u*p.ds), s]) for u ∈ 1:nds, s ∈ 1:p.nsub]
+    [sum(D[u+p.subdelays[s, d], s] for s ∈ 1:p.nsub) for u ∈ 1:nout, d ∈ 1:ndms(p)]
+end
+
+"""Reference: direct dedispersion, with every channel delayed relative to `fₕ`."""
+function direct(It, dms)
+    nt, nf = size(It)
+    f = [fₕ - (c - 1) * Δf / nf for c ∈ 1:nf]
+    delays = [round(Int, SubbandDedispersion.𝓓 * dm * (f[c]^-2 - fₕ^-2) / δt) for c ∈ 1:nf, dm ∈ dms]
+    [sum(wide(It[t+delays[c, d], c]) for c ∈ 1:nf) for t ∈ 1:(nt-maximum(delays)), d ∈ eachindex(dms)]
+end
 
 @testset "SubbandDedispersion.jl" begin
-    # Write your tests here.
+    rng = Xoshiro(42)
+
+    @testset "SubbandPlan" begin
+        dms = [30.0, 0.0, 12.5, 7.0]
+        nf, nsub, ds = 64, 8, 2
+        p = SubbandPlan(fₕ, Δf, nf, δt, dms, nsub; ds)
+        k = nf ÷ nsub
+        f = [fₕ - (c - 1) * Δf / nf for c ∈ 1:nf]
+        top = [f[(s-1)*k+1] for s ∈ 1:nsub]
+        𝓓 = SubbandDedispersion.𝓓
+        @test 𝓓 ≈ 4149.377593360996
+        @test p.dmₛ == 15.0
+        @test p.chandelays == [round(Int, 𝓓 * 15.0 * (f[c]^-2 - top[cld(c, k)]^-2) / δt) for c ∈ 1:nf]
+        @test p.subdelays == [round(Int, 𝓓 * dm * (top[s]^-2 - fₕ^-2) / (ds * δt)) for s ∈ 1:nsub, dm ∈ dms]
+        @test all(iszero, p.chandelays[1:k:end])
+        @test all(iszero, p.subdelays[1, :])
+        @test (p.maxchan, p.maxsub) == (maximum(p.chandelays), maximum(p.subdelays))
+        @test nsamples(p, 10_000) == (10_000 - p.maxchan) ÷ ds - p.maxsub
+        @test ndms(p) == 4
+        @test SubbandPlan(fₕ, Δf, nf, δt, dms, nsub; dmₛ = 3.0).dmₛ == 3.0
+
+        @test_throws ArgumentError SubbandPlan(fₕ, Δf, 64, δt, Float64[], 8)
+        @test_throws ArgumentError SubbandPlan(fₕ, Δf, 64, δt, [-1.0], 8)
+        @test_throws ArgumentError SubbandPlan(fₕ, Δf, 64, δt, [1.0], 8; dmₛ = -1.0)
+        @test_throws ArgumentError SubbandPlan(fₕ, Δf, 0, δt, [1.0], 1)
+        @test_throws ArgumentError SubbandPlan(fₕ, Δf, 64, δt, [1.0], 0)
+        @test_throws ArgumentError SubbandPlan(fₕ, Δf, 64, δt, [1.0], 128)
+        @test_throws ArgumentError SubbandPlan(fₕ, Δf, 64, δt, [1.0], 12)
+        @test_throws ArgumentError SubbandPlan(fₕ, Δf, 64, δt, [1.0], 8; ds = 0)
+        @test_throws ArgumentError SubbandPlan(fₕ, Δf, 64, 0.0, [1.0], 8)
+        @test_throws ArgumentError SubbandPlan(100.0, 200.0, 64, δt, [1.0], 8)
+    end
+
+    @testset "matches reference: nf = $nf, nsub = $nsub, ds = $ds, ndm = $ndm" for
+        (nf, nsub) ∈ ((1, 1), (5, 5), (16, 1), (16, 4), (36, 9), (128, 16), (300, 30)),
+        ds ∈ (1, 3),
+        ndm ∈ (1, 7, 100)
+
+        It = rand(rng, UInt8, 5000, nf)
+        p = SubbandPlan(fₕ, Δf, nf, δt, 40 .* rand(rng, ndm), nsub; ds)
+        out = dedisp(transpose(It), p)
+        @test eltype(out) == Int32
+        @test out == naive(It, p)
+    end
+
+    @testset "one channel per subband is direct dedispersion" begin
+        It = rand(rng, UInt8, 5000, 64)
+        dms = range(0, 60, 31)
+        @test dedisp(transpose(It), SubbandPlan(fₕ, Δf, 64, δt, dms, 64)) == direct(It, dms)
+    end
+
+    @testset "eltype $T" for T ∈ (Bool, Int8, UInt16, Int16, Float32, Float64)
+        It = rand(rng, T, 3001, 48)
+        p = SubbandPlan(fₕ, Δf, 48, δt, collect(0.0:0.5:40.0), 12; ds = 2)
+        out = dedisp(transpose(It), p)
+        @test eltype(out) == SubbandDedispersion.acctype(T)
+        @test out ≈ naive(It, p)
+    end
+
+    @testset "layouts" begin
+        I = rand(rng, UInt8, 64, 5000)
+        It = permutedims(I)
+        p = SubbandPlan(fₕ, Δf, 64, δt, range(0, 60, 31), 8)
+        ref = naive(It, p)
+        @test dedisp(I, p) == ref
+        @test dedisp(view(I, :, :), p) == ref
+        @test dedisp(transpose(It), p) == ref
+        @test dedisp(It', p) == ref
+        @test dedisp(PermutedDimsArray(It, (2, 1)), p) == ref
+    end
+
+    @testset "in-place, and the plan-free methods" begin
+        I = rand(rng, UInt8, 64, 5000)
+        p = SubbandPlan(fₕ, Δf, 64, δt, range(0, 60, 31), 8; ds = 2, dmₛ = 20.0)
+        ref = dedisp(I, p)
+        @test dedisp(I, fₕ, Δf, δt, 0, 60, 31, 8; ds = 2, dmₛ = 20.0) == ref
+        DMT = zeros(Int32, size(ref))
+        @test dedisp!(DMT, I, p) === DMT
+        @test DMT == ref
+        fill!(DMT, 0)
+        @test dedisp!(DMT, I, fₕ, Δf, δt, 0, 60, 8; ds = 2, dmₛ = 20.0) === DMT
+        @test DMT == ref
+    end
+
+    @testset "streaming: ds = $ds, blocks of $nb" for ds ∈ (1, 4), nb ∈ (1, 97, 1000, 20_000)
+        I = rand(rng, Float32, 64, 20_000)
+        p = SubbandPlan(fₕ, Δf, 64, δt, range(0, 80, 41), 8; ds)
+        ref = dedisp(I, p)
+        sd = SubbandDedisperser(p)
+        outs = [process!(sd, I[:, t:min(t + nb - 1, end)]) for t ∈ 1:nb:size(I, 2)]
+        @test all(o -> size(o, 2) == ndms(p), outs)
+        @test reduce(vcat, outs) == ref
+
+        # Lazy transposes of time-first blocks are taken as is.
+        reset!(sd)
+        It = permutedims(I)
+        outs = [process!(sd, transpose(It[t:min(t + nb - 1, end), :])) for t ∈ 1:nb:size(It, 1)]
+        @test reduce(vcat, outs) == ref
+    end
+
+    @testset "errors" begin
+        p = SubbandPlan(fₕ, Δf, 64, δt, [100.0], 8)
+        nt = p.maxchan + p.maxsub
+        @test_throws ArgumentError dedisp(zeros(UInt8, 64, nt), p)
+        @test size(dedisp(zeros(UInt8, 64, nt + 1), p)) == (1, 1)
+        @test_throws DimensionMismatch dedisp(zeros(UInt8, 32, 10_000), p)
+        @test_throws DimensionMismatch dedisp!(zeros(Int32, 10, 1), zeros(UInt8, 64, 10_000), p)
+        @test_throws DimensionMismatch process!(SubbandDedisperser(p), zeros(UInt8, 32, 100))
+    end
+
+    @testset "recovers a simulated burst at DM $dm, ds = $ds" for dm ∈ (100.0, 96.0, 103.5), ds ∈ (1, 4)
+        # A narrow DM range about the subband DM, as a DDplan-style search would
+        # use, keeps the smearing within each subband below the pulse width.
+        nf, nsub, nt, t₀, w = 256, 32, 16384, 5000, 16
+        I = rand(rng, UInt8(0):UInt8(20), nf, nt)
+        f = [fₕ - (c - 1) * Δf / nf for c ∈ 1:nf]
+        for c ∈ 1:nf
+            τ = t₀ + round(Int, SubbandDedispersion.𝓓 * dm * (f[c]^-2 - fₕ^-2) / δt)
+            I[c, τ:(τ+w-1)] .+= 0x0a
+        end
+
+        dms = range(95, 105, 41)
+        DMT = dedisp(I, fₕ, Δf, δt, first(dms), last(dms), length(dms), nsub; ds)
+        t, d = Tuple(argmax(DMT))
+        # A 16-sample boxcar is nearly flat over ±2 DM steps.
+        @test abs(dms[d] - dm) ≤ 2step(dms)
+        @test t₀ - ds < ds * (t - 1) + 1 ≤ t₀ + w - 1
+        @test maximum(DMT) ≥ 0.9 * ds * maximum(direct(permutedims(I), [dm]))
+    end
 end
