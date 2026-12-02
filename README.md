@@ -69,10 +69,26 @@ end
 
 8-bit data is summed exactly into `Int32` outputs. Floating-point data keeps its own precision.
 
+## Example
+
+Here is the time series at a DM of 1000 pc cm$^{-3}$, obtained via `SubbandDedispersion.jl` from 26.8 seconds of simulated FRB data. The FRB has a DM of 1000 pc cm$^{-3}$, and an arrival time of 5 seconds. 201 trial DMs, from 900 to 1100 pc cm$^{-3}$, were formed from 32 subbands at a subband DM of 1000 pc cm$^{-3}$:
+
+<br/>
+
+![Plot: Example dedispersed time series via SubbandDedispersion.jl](./assets/example.png)
+
+The dispersion delay across the band at this DM (about 29.4 s) is longer than the file, so `dedisp` returns no fully dedispersed samples for it. Instead, the file was streamed through a `SubbandDedisperser`, followed by blocks of zeros to flush out the last samples. That is also why the time series slopes down: later samples have fewer channels with data in them. The data is the same simulation used in [**`DirectDedispersion.jl`**][dd], made with the [**`simulateSearch`**](https://bitbucket.csiro.au/projects/PSRSOFT/repos/simulatesearch/browse) library. The plot can be made again with [**this script**](./scripts/plot/plot_example.jl):
+
+```bash
+julia --project=scripts/plot -e 'using Pkg; Pkg.instantiate()'
+julia -t auto --project=scripts/plot scripts/plot/plot_example.jl
+```
+
 </div>
 
 [gitmoji]: https://gitmoji.dev
 [presto]: https://github.com/scottransom/presto
+[dd]: https://github.com/astrogewgaw/DirectDedispersion.jl
 [gitmoji_badge]: https://img.shields.io/badge/gitmoji-%20😜%20😍-FFDD67.svg?style=for-the-badge
 [stars]: https://img.shields.io/github/stars/astrogewgaw/SubbandDedispersion.jl?style=for-the-badge
 [license]: https://img.shields.io/github/license/astrogewgaw/SubbandDedispersion.jl?style=for-the-badge
