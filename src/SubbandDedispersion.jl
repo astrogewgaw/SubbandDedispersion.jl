@@ -10,7 +10,7 @@ module SubbandDedispersion
 
 using LinearAlgebra: Adjoint, Transpose
 
-export SubbandPlan, SubbandDedisperser, dedisp, dedisp!, ndms, nsamples, process!, reset!
+export SubbandDedisperser, SubbandPlan, dedisp, dedisp!, ndms, nsamples, process!, reset!
 
 include("plan.jl")
 include("kernels.jl")
