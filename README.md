@@ -36,8 +36,8 @@ using SubbandDedispersion
 # fₕ: centre of the highest channel (MHz), Δf: total bandwidth (MHz),
 # δt: sampling time (s), nsub: number of subbands (must divide nf).
 
-DMT = dedisp(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms, nsub)            # one column per DM
-DMT = dedisp(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms, nsub; ds = 2)    # downsampled subbands
+DMT = subdd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms, nsub)            # one column per DM
+DMT = subdd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms, nsub; ds = 2)    # downsampled subbands
 ```
 
 Like `prepsubband`, the subband DM defaults to the midpoint of the DM range. Set it with the `dmₛ` keyword. With `ds > 1`, the subbands are downsampled by summing `ds` adjacent samples before the second stage. Delays follow PRESTO's conventions and its dispersion constant (`1 / 0.000241` MHz² pc⁻¹ cm³ s), rounded to the nearest sample, so they match `prepsubband`'s sample for sample.
@@ -48,17 +48,17 @@ Both stages run on a tiled, SIMD-vectorised and multithreaded engine. Start Juli
 
 ```julia
 plan = SubbandPlan(fₕ, Δf, nf, δt, dms, nsub; ds = 1, dmₛ = 100.0)
-out = dedisp(I, plan)                       # nsamples(plan, nt) × ndms(plan)
-dedisp!(out, I, plan)                       # in place
+out = subdd(I, plan)                       # nsamples(plan, nt) × ndms(plan)
+subdd!(out, I, plan)                       # in place
 ```
 
 The engine reads each channel's samples contiguously, so an `nf × nt` matrix is transposed once before dedispersion. If your data is already stored time-first (`nt × nf`, as `It`), pass it as a lazy transpose, `transpose(It)` or `It'`, and no copy is made:
 
 ```julia
-out = dedisp(transpose(It), plan)
+out = subdd(transpose(It), plan)
 ```
 
-To dedisperse a long observation block by block, as `prepsubband` does, use a `SubbandDedisperser`. It keeps the samples that later outputs still need between blocks. Stacked in order, its outputs are exactly what `dedisp` gives on the whole observation:
+To dedisperse a long observation block by block, as `prepsubband` does, use a `SubbandDedisperser`. It keeps the samples that later outputs still need between blocks. Stacked in order, its outputs are exactly what `subdd` gives on the whole observation:
 
 ```julia
 sd = SubbandDedisperser(plan, UInt8)        # buffers the input as UInt8
@@ -77,7 +77,7 @@ Here is the time series at a DM of 1000 pc cm$^{-3}$, obtained via `SubbandDedis
 
 ![Plot: Example dedispersed time series via SubbandDedispersion.jl](./assets/example.png)
 
-The dispersion delay across the band at this DM (about 29.4 s) is longer than the file, so `dedisp` returns no fully dedispersed samples for it. Instead, the file was streamed through a `SubbandDedisperser`, followed by blocks of zeros to flush out the last samples. That is also why the time series slopes down: later samples have fewer channels with data in them. The data is the same simulation used in [**`DirectDedispersion.jl`**][dd], made with the [**`simulateSearch`**](https://bitbucket.csiro.au/projects/PSRSOFT/repos/simulatesearch/browse) library. The plot can be made again with [**this script**](./scripts/plot/plot_example.jl):
+The dispersion delay across the band at this DM (about 29.4 s) is longer than the file, so `subdd` returns no fully dedispersed samples for it. Instead, the file was streamed through a `SubbandDedisperser`, followed by blocks of zeros to flush out the last samples. That is also why the time series slopes down: later samples have fewer channels with data in them. The data is the same simulation used in [**`DirectDedispersion.jl`**][dd], made with the [**`simulateSearch`**](https://bitbucket.csiro.au/projects/PSRSOFT/repos/simulatesearch/browse) library. The plot can be made again with [**this script**](./scripts/plot/plot_example.jl):
 
 ```bash
 julia --project=scripts/plot -e 'using Pkg; Pkg.instantiate()'

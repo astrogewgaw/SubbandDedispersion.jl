@@ -4,7 +4,7 @@
 Subband dedispersion of a stream of data, block by block, like PRESTO's
 `prepsubband` does when it reads a file. Feed it blocks with
 [`process!`](@ref); the outputs, stacked in order, are exactly what
-[`dedisp`](@ref) gives on the whole stream at once.
+[`subdd`](@ref) gives on the whole stream at once.
 
 The input samples that later outputs still need are kept between blocks, in a
 buffer of eltype `T`.

@@ -26,7 +26,7 @@ for (; nf, nt, dms, nsub, ds) ∈ CASES
     It = rand(UInt8, nt, nf)
     plan = SubbandPlan(fₕ, Δf, nf, δt, dms, nsub; ds)
     out = Matrix{Int32}(undef, nsamples(plan, nt), ndms(plan))
-    t = @belapsed dedisp!($out, $(transpose(It)), $plan)
+    t = @belapsed subdd!($out, $(transpose(It)), $plan)
     # Channel-samples per DM trial that direct dedispersion would sum.
     rate = nf * nsamples(plan, nt) * ds * ndms(plan) / t
     println(plan, ", nt = ", nt, ": ", round(1e3t; sigdigits = 3), " ms (",

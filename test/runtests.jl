@@ -68,7 +68,7 @@ end
 
         It = rand(rng, UInt8, 5000, nf)
         p = SubbandPlan(fₕ, Δf, nf, δt, 40 .* rand(rng, ndm), nsub; ds)
-        out = dedisp(transpose(It), p)
+        out = subdd(transpose(It), p)
         @test eltype(out) == Int32
         @test out == naive(It, p)
     end
@@ -76,13 +76,13 @@ end
     @testset "one channel per subband is direct dedispersion" begin
         It = rand(rng, UInt8, 5000, 64)
         dms = range(0, 60, 31)
-        @test dedisp(transpose(It), SubbandPlan(fₕ, Δf, 64, δt, dms, 64)) == direct(It, dms)
+        @test subdd(transpose(It), SubbandPlan(fₕ, Δf, 64, δt, dms, 64)) == direct(It, dms)
     end
 
     @testset "eltype $T" for T ∈ (Bool, Int8, UInt16, Int16, Float32, Float64)
         It = rand(rng, T, 3001, 48)
         p = SubbandPlan(fₕ, Δf, 48, δt, collect(0.0:0.5:40.0), 12; ds = 2)
-        out = dedisp(transpose(It), p)
+        out = subdd(transpose(It), p)
         @test eltype(out) == SubbandDedispersion.acctype(T)
         @test out ≈ naive(It, p)
     end
@@ -92,30 +92,30 @@ end
         It = permutedims(I)
         p = SubbandPlan(fₕ, Δf, 64, δt, range(0, 60, 31), 8)
         ref = naive(It, p)
-        @test dedisp(I, p) == ref
-        @test dedisp(view(I, :, :), p) == ref
-        @test dedisp(transpose(It), p) == ref
-        @test dedisp(It', p) == ref
-        @test dedisp(PermutedDimsArray(It, (2, 1)), p) == ref
+        @test subdd(I, p) == ref
+        @test subdd(view(I, :, :), p) == ref
+        @test subdd(transpose(It), p) == ref
+        @test subdd(It', p) == ref
+        @test subdd(PermutedDimsArray(It, (2, 1)), p) == ref
     end
 
     @testset "in-place, and the plan-free methods" begin
         I = rand(rng, UInt8, 64, 5000)
         p = SubbandPlan(fₕ, Δf, 64, δt, range(0, 60, 31), 8; ds = 2, dmₛ = 20.0)
-        ref = dedisp(I, p)
-        @test dedisp(I, fₕ, Δf, δt, 0, 60, 31, 8; ds = 2, dmₛ = 20.0) == ref
+        ref = subdd(I, p)
+        @test subdd(I, fₕ, Δf, δt, 0, 60, 31, 8; ds = 2, dmₛ = 20.0) == ref
         DMT = zeros(Int32, size(ref))
-        @test dedisp!(DMT, I, p) === DMT
+        @test subdd!(DMT, I, p) === DMT
         @test DMT == ref
         fill!(DMT, 0)
-        @test dedisp!(DMT, I, fₕ, Δf, δt, 0, 60, 8; ds = 2, dmₛ = 20.0) === DMT
+        @test subdd!(DMT, I, fₕ, Δf, δt, 0, 60, 8; ds = 2, dmₛ = 20.0) === DMT
         @test DMT == ref
     end
 
     @testset "streaming: ds = $ds, blocks of $nb" for ds ∈ (1, 4), nb ∈ (1, 97, 1000, 20_000)
         I = rand(rng, Float32, 64, 20_000)
         p = SubbandPlan(fₕ, Δf, 64, δt, range(0, 80, 41), 8; ds)
-        ref = dedisp(I, p)
+        ref = subdd(I, p)
         sd = SubbandDedisperser(p)
         outs = [process!(sd, I[:, t:min(t + nb - 1, end)]) for t ∈ 1:nb:size(I, 2)]
         @test all(o -> size(o, 2) == ndms(p), outs)
@@ -131,10 +131,10 @@ end
     @testset "errors" begin
         p = SubbandPlan(fₕ, Δf, 64, δt, [100.0], 8)
         nt = p.maxchan + p.maxsub
-        @test_throws ArgumentError dedisp(zeros(UInt8, 64, nt), p)
-        @test size(dedisp(zeros(UInt8, 64, nt + 1), p)) == (1, 1)
-        @test_throws DimensionMismatch dedisp(zeros(UInt8, 32, 10_000), p)
-        @test_throws DimensionMismatch dedisp!(zeros(Int32, 10, 1), zeros(UInt8, 64, 10_000), p)
+        @test_throws ArgumentError subdd(zeros(UInt8, 64, nt), p)
+        @test size(subdd(zeros(UInt8, 64, nt + 1), p)) == (1, 1)
+        @test_throws DimensionMismatch subdd(zeros(UInt8, 32, 10_000), p)
+        @test_throws DimensionMismatch subdd!(zeros(Int32, 10, 1), zeros(UInt8, 64, 10_000), p)
         @test_throws DimensionMismatch process!(SubbandDedisperser(p), zeros(UInt8, 32, 100))
     end
 
@@ -150,7 +150,7 @@ end
         end
 
         dms = range(95, 105, 41)
-        DMT = dedisp(I, fₕ, Δf, δt, first(dms), last(dms), length(dms), nsub; ds)
+        DMT = subdd(I, fₕ, Δf, δt, first(dms), last(dms), length(dms), nsub; ds)
         t, d = Tuple(argmax(DMT))
         # A 16-sample boxcar is nearly flat over ±2 DM steps.
         @test abs(dms[d] - dm) ≤ 2step(dms)

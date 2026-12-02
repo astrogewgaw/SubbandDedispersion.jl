@@ -69,7 +69,7 @@ function unit!(Y::AbstractMatrix{A}, X, offs, stride, acc, u) where {A}
 end
 
 """
-    dedisp!(out, I, plan::SubbandPlan)
+    subdd!(out, I, plan::SubbandPlan)
 
 Subband dedispersion of the `nf × nt` dynamic spectrum `I` at every DM in
 `plan`, into `out`, of size `nsamples(plan, nt) × ndms(plan)`. With `k = nf ÷
@@ -87,24 +87,24 @@ unless it is a lazy transpose (`transpose(It)`, `It'` or
 `PermutedDimsArray(It, (2, 1))`) of time-first `nt × nf` data, which is used as
 is, without a copy.
 """
-dedisp!(out::AbstractMatrix, I::AbstractMatrix{<:Real}, plan::SubbandPlan) = _dedisp!(out, timefirst(I), plan)
+subdd!(out::AbstractMatrix, I::AbstractMatrix{<:Real}, plan::SubbandPlan) = _dedisp!(out, timefirst(I), plan)
 
 """
-    dedisp(I, plan::SubbandPlan)
+    subdd(I, plan::SubbandPlan)
 
-Allocating version of [`dedisp!`](@ref). Returns an
+Allocating version of [`subdd!`](@ref). Returns an
 `nsamples(plan, nt) × ndms(plan)` matrix; its eltype is `Int32` for 8-bit
 input, `Int64` for other integers and the input's own type for floats.
 """
-function dedisp(I::AbstractMatrix{T}, plan::SubbandPlan) where {T<:Real}
+function subdd(I::AbstractMatrix{T}, plan::SubbandPlan) where {T<:Real}
     out = Matrix{acctype(T)}(undef, max(0, nsamples(plan, size(I, 2))), ndms(plan))
-    dedisp!(out, I, plan)
+    subdd!(out, I, plan)
 end
 
 """
     _dedisp!(out, It, plan)
 
-[`dedisp!`](@ref) on time-first `nt × nf` data `It`.
+[`subdd!`](@ref) on time-first `nt × nf` data `It`.
 """
 function _dedisp!(out::AbstractMatrix, It::AbstractMatrix{T}, plan::SubbandPlan) where {T<:Real}
     nt, nf = size(It)

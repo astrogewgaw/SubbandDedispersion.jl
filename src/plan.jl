@@ -83,6 +83,9 @@ end
 """Number of DM trials in `plan`."""
 ndms(plan::SubbandPlan) = length(plan.dms)
 
+"""DMs (pc cm⁻³) of the trials in `plan`, one per output column."""
+dms(plan::SubbandPlan) = plan.dms
+
 """
     nsamples(plan, nt)
 
