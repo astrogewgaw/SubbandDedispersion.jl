@@ -1,78 +1,39 @@
-# Regenerates assets/example.png: the time series of the simulated FRB in
-# DirectDedispersion.jl's test data (frb.fil: DM 1000 pc cm⁻³, arrival at 5 s
-# at the top of the band), dedispersed with SubbandDedispersion.jl.
+# Regenerates assets/frb010724_subdd.png, from the Lorimer burst in test/data.
 #
 #   julia --project=scripts/plot -e 'using Pkg; Pkg.instantiate()'
-#   julia -t auto --project=scripts/plot scripts/plot/plot_example.jl
-#
-# frb.fil (2.6 MB) is downloaded to scripts/plot/data/ on the first run.
-
+#   julia --project=scripts/plot scripts/plot/plot_example.jl
 using CairoMakie
-using Downloads: download
 using SubbandDedispersion
 
 const ROOT = joinpath(@__DIR__, "..", "..")
-const URL = "https://raw.githubusercontent.com/astrogewgaw/DirectDedispersion.jl/main/test/data/frb.fil"
-const FILE = joinpath(@__DIR__, "data", "frb.fil")
 
-function fetch()
-    if !isfile(FILE)
-        mkpath(dirname(FILE))
-        @info "Downloading $URL"
-        download(URL, FILE)
-    end
-    FILE
-end
+# FRB 010724, the Lorimer burst: 2 s of Parkes data around the burst. After its
+# SIGPROC header come 2000 spectra of 96 channels of 3 MHz, highest first
+# (centred at 1516.5 MHz), one every millisecond.
+data = read(joinpath(ROOT, "test", "data", "frb010724.fil"))
+I = reshape(data[end-96*2000+1:end], 96, :)
+fₕ, Δf, δt, dm = 1516.5, 288.0, 1e-3, 375.0
 
-# A minimal SIGPROC filterbank reader for 8-bit data: returns the header and
-# the data as an `nchans × nsamps` matrix, highest frequency channel first.
-function readfil(path)
-    open(path) do s
-        key() = String(read(s, read(s, Int32)))
-        key() == "HEADER_START" || error("$path is not a SIGPROC filterbank file")
-        hdr = Dict{String,Any}()
-        while (k = key()) != "HEADER_END"
-            hdr[k] = if k ∈ ("source_name", "rawdatafile")
-                key()
-            elseif k ∈ ("tsamp", "foff", "fch1", "tstart", "src_raj", "src_dej", "az_start", "za_start")
-                read(s, Float64)
-            else
-                read(s, Int32)
-            end
-        end
-        hdr["nbits"] == 8 || error("only 8-bit data is supported")
-        hdr, reshape(read(s), Int(hdr["nchans"]), :)
-    end
-end
+# The style shared by the example plots of every *Dedispersion.jl package.
+const FG, BG, INK = colorant"#ebfb73", colorant"#271924", colorant"#80d584"
+set_theme!(theme_dark(); fonts = (; regular = "JetBrains Mono Regular", bold = "JetBrains Mono Bold"))
+styledaxis(pos; kw...) = Axis(pos; titlealign = :left, titlesize = 22, titlecolor = FG,
+    xlabelfont = :bold, ylabelfont = :bold, xlabelsize = 20, ylabelsize = 20,
+    xlabelcolor = INK, ylabelcolor = INK, xticklabelcolor = INK, yticklabelcolor = INK,
+    backgroundcolor = BG, leftspinevisible = true, rightspinevisible = true,
+    topspinevisible = true, bottomspinevisible = true, leftspinecolor = FG,
+    rightspinecolor = FG, topspinecolor = FG, bottomspinecolor = FG,
+    xgridcolor = (:white, 0.08), ygridcolor = (:white, 0.08), kw...)
+styledfigure() = Figure(; size = (750, 500), backgroundcolor = BG)
+const COLORMAP = cgrad([BG, INK, FG])
 
-hdr, I = readfil(fetch())
-nf, nt = size(I)
-fₕ, δt = hdr["fch1"], hdr["tsamp"]
-Δf = nf * abs(hdr["foff"])
+# 201 trial DMs, from 275 to 475, formed from 16 subbands.
+plan = SubbandPlan(fₕ, Δf, size(I, 1), δt, 275.0:1.0:475.0, 16)
+ts = subdd(I, plan)[:, findfirst(==(dm), dms(plan))]
 
-# Trial DMs 900 to 1100 with 32 subbands, formed at the subband DM of 1000.
-# The sweep across the band at DM 1000 (29.4 s) is longer than the file
-# (26.8 s): stream blocks of zeros after it to flush the last samples out.
-dms = collect(900.0:1.0:1100.0)
-plan = SubbandPlan(fₕ, Δf, nf, δt, dms, 32)
-sd = SubbandDedisperser(plan, UInt8)
-DMT = vcat(process!(sd, I), process!(sd, zero(I)), process!(sd, zero(I)))[1:nt, :]
-ts = DMT[:, findfirst(==(1000.0), dms)]
-t = (0:nt-1) .* δt
-
-bg, fg, line = colorant"#231a20", colorant"#8ed18e", colorant"#e9f56b"
-set_theme!(Theme(
-    backgroundcolor = bg, textcolor = fg, fontsize = 28,
-    fonts = (regular = "JetBrains Mono", bold = "JetBrains Mono Bold"),
-    Axis = (backgroundcolor = bg, titlecolor = line, titlealign = :left, titlesize = 36,
-            xgridcolor = (fg, 0.12), ygridcolor = (fg, 0.12),
-            bottomspinecolor = line, topspinecolor = line, leftspinecolor = line, rightspinecolor = line,
-            xtickcolor = line, ytickcolor = line, xlabelsize = 34, ylabelsize = 34,
-            xlabelfont = :bold, ylabelfont = :bold, xticks = 0:5:25),
-))
-fig = Figure(size = (1125, 750))
-ax = Axis(fig[1, 1]; title = "via SubbandDedispersion.jl", xlabel = "Time (in s)",
-          ylabel = "Flux (in arb. units)")
-lines!(ax, t, ts; color = line, linewidth = 1.5)
-save(joinpath(ROOT, "assets", "example.png"), fig; px_per_unit = 2)
-println("Peak of ", maximum(ts), " at t = ", t[argmax(ts)], " s")
+fig = styledfigure()
+ax = styledaxis(fig[1, 1]; title = "FRB 010724, via SubbandDedispersion.jl",
+    xlabel = "Time (in s)", ylabel = "Flux (in arb. units)")
+lines!(ax, (0:length(ts)-1) .* δt, ts; color = FG, linewidth = 1)
+save(joinpath(ROOT, "assets", "frb010724_subdd.png"), fig; px_per_unit = 3)
+println("Peak of ", maximum(ts), " at t = ", (argmax(ts) - 1) * δt, " s")

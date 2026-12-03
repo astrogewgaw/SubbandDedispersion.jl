@@ -71,24 +71,36 @@ end
 
 ## Example
 
-Here is the time series at a DM of 1000 pc cm$^{-3}$, obtained via `SubbandDedispersion.jl` from 26.8 seconds of simulated FRB data. The FRB has a DM of 1000 pc cm$^{-3}$, and an arrival time of 5 seconds. 201 trial DMs, from 900 to 1100 pc cm$^{-3}$, were formed from 32 subbands at a subband DM of 1000 pc cm$^{-3}$:
+Here is the time series of **FRB 010724**, the [**Lorimer burst**](https://doi.org/10.1126/science.1147532), at its DM of 375 pc cm$^{-3}$. It is one of 201 trial DMs, from 275 to 475 pc cm$^{-3}$, that `SubbandDedispersion.jl` formed from 16 subbands:
 
 <br/>
 
-![Plot: Example dedispersed time series via SubbandDedispersion.jl](./assets/example.png)
+![Plot: Dedispersed time series of FRB 010724 via SubbandDedispersion.jl](./assets/frb010724_subdd.png)
 
-The dispersion delay across the band at this DM (about 29.4 s) is longer than the file, so `subdd` returns no fully dedispersed samples for it. Instead, the file was streamed through a `SubbandDedisperser`, followed by blocks of zeros to flush out the last samples. That is also why the time series slopes down: later samples have fewer channels with data in them. The data is the same simulation used in [**`DirectDedispersion.jl`**][dd], made with the [**`simulateSearch`**](https://bitbucket.csiro.au/projects/PSRSOFT/repos/simulatesearch/browse) library. The plot can be made again with [**this script**](./scripts/plot/plot_example.jl):
+The data are 2 seconds around the burst from beam 7 of the Parkes multibeam receiver, which recorded 96 channels of 3 MHz, from 1230 to 1518 MHz, with 1-bit samples every millisecond. The burst saturated the digitisers in beam 6, the brightest, so beam 7 is used instead. The data come from the [**Parkes archival FRB data**](https://dmc.datacentral.org.au/dataset/parkes-frbs-archival-data) released by Evan Keane, and are included in this package, whose tests also run on them, as a SIGPROC filterbank file [**here**](./test/data/frb010724.fil):
+
+```julia
+using SubbandDedispersion
+
+# Skip the SIGPROC header: the data are 2000 samples of 96 8-bit channels.
+data = read("test/data/frb010724.fil")
+I = reshape(data[end-96*2000+1:end], 96, :)
+plan = SubbandPlan(1516.5, 288.0, 96, 1e-3, 275.0:1.0:475.0, 16)
+DMT = subdd(I, plan)                               # one column per DM
+ts = DMT[:, findfirst(==(375.0), dms(plan))]
+```
+
+The plot can be made again with [**this script**](./scripts/plot/plot_example.jl):
 
 ```bash
 julia --project=scripts/plot -e 'using Pkg; Pkg.instantiate()'
-julia -t auto --project=scripts/plot scripts/plot/plot_example.jl
+julia --project=scripts/plot scripts/plot/plot_example.jl
 ```
 
 </div>
 
 [gitmoji]: https://gitmoji.dev
 [presto]: https://github.com/scottransom/presto
-[dd]: https://github.com/astrogewgaw/DirectDedispersion.jl
 [gitmoji_badge]: https://img.shields.io/badge/gitmoji-%20😜%20😍-FFDD67.svg?style=for-the-badge
 [stars]: https://img.shields.io/github/stars/astrogewgaw/SubbandDedispersion.jl?style=for-the-badge
 [license]: https://img.shields.io/github/license/astrogewgaw/SubbandDedispersion.jl?style=for-the-badge
