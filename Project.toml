@@ -1,7 +1,7 @@
 name = "SubbandDedispersion"
 uuid = "5447e0c7-7cb0-47da-bf04-7f6733444253"
 authors = ["Ujjwal Panda <ujjwalpanda97@gmail.com>"]
-version = "0.2.0"
+version = "0.1.0"
 
 [deps]
 DedispersionBase = "147ac7aa-d35f-48be-b111-6f33f80b9107"
