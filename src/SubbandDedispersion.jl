@@ -4,40 +4,30 @@ PRESTO's `prepsubband` ([`subdd`](@ref)): channels are first summed into
 subbands at a single subband DM, and the subbands then into each trial DM. Runs
 on a tiled, multithreaded engine driven by a precomputed
 [`SubbandPlan`](@ref), on whole arrays or block by block
-([`SubbandDedisperser`](@ref)).
+([`Dedisperser`](@ref)).
+
+[`subdd`](@ref) takes either a plain `nf × nt` matrix with its frequencies and
+sampling time, or a TimeDomainData `DynamicSpectrum`, which carries them and
+gives a `DMTransform`.
 """
 module SubbandDedispersion
 
-using LinearAlgebra: Adjoint, Transpose
+using DedispersionBase: @dedispersion_api, @planforms, AbstractDedispersionPlan, Dedisperser, KDM as 𝓓,
+    acctype, chanfreq, checkband, checkdms, dedisperse, dedisperse!, delay, process!, reset!, tforeach,
+    timefirst
+import DedispersionBase: consumed, dedisperse_kernel!, maxdelaytext, outsampletime
+using TimeDomainData: DynamicSpectrum
+import TimeDomainData: dms, nchans, ndms, nsamples
 
-export SubbandDedisperser, SubbandPlan, subdd, subdd!, dms, ndms, nsamples, process!, reset!
+export Dedisperser, SubbandPlan, dedisperse, dedisperse!, dms, ndms, nsamples, process!, reset!, subdd,
+    subdd!
 
 include("plan.jl")
 include("kernels.jl")
 include("engine.jl")
-include("transpose.jl")
-include("stream.jl")
 
-"""
-    subdd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms, nsub; ds = 1, dmₛ = (dmₗ + dmₕ) / 2)
+@planforms SubbandPlan
+@dedispersion_api subdd subdd! SubbandPlan
 
-DM transform of the `nf × nt` dynamic spectrum `I`, over `ndms` DMs evenly
-spaced from `dmₗ` to `dmₕ`, via `nsub` subbands formed at the subband DM `dmₛ`
-and downsampled by `ds`: an `nsamples × ndms` matrix, with each column the time
-series at one DM. `fₕ` is the centre of the highest channel (the first row of
-`I`), `Δf` the total bandwidth (both in MHz), and `δt` the sampling time (in
-seconds). See [`SubbandPlan`](@ref).
-"""
-subdd(I::AbstractMatrix, fₕ, Δf, δt, dmₗ, dmₕ, ndms::Integer, nsub::Integer; kw...) =
-    subdd(I, SubbandPlan(fₕ, Δf, size(I, 1), δt, range(dmₗ, dmₕ, ndms), nsub; kw...))
-
-"""
-    subdd!(DMT, I, fₕ, Δf, δt, dmₗ, dmₕ, nsub; ds = 1, dmₛ = (dmₗ + dmₕ) / 2)
-
-In-place version of the plan-free [`subdd`](@ref), over `size(DMT, 2)` DMs
-from `dmₗ` to `dmₕ`. `DMT` must have `nsamples` rows.
-"""
-subdd!(DMT::AbstractMatrix, I::AbstractMatrix, fₕ, Δf, δt, dmₗ, dmₕ, nsub::Integer; kw...) =
-    subdd!(DMT, I, SubbandPlan(fₕ, Δf, size(I, 1), δt, range(dmₗ, dmₕ, size(DMT, 2)), nsub; kw...))
 
 end

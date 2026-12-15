@@ -28,7 +28,7 @@ styledfigure() = Figure(; size = (750, 500), backgroundcolor = BG)
 const COLORMAP = cgrad([BG, INK, FG])
 
 # 201 trial DMs, from 275 to 475, formed from 16 subbands.
-plan = SubbandPlan(fₕ, Δf, size(I, 1), δt, 275.0:1.0:475.0, 16)
+plan = SubbandPlan(fₕ, Δf, size(I, 1), δt, 275.0:1.0:475.0; nsub = 16)
 ts = subdd(I, plan)[:, findfirst(==(dm), dms(plan))]
 
 fig = styledfigure()

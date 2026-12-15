@@ -24,7 +24,7 @@ const CASES = [
 println("Threads: ", Threads.nthreads())
 for (; nf, nt, dms, nsub, ds) ∈ CASES
     It = rand(UInt8, nt, nf)
-    plan = SubbandPlan(fₕ, Δf, nf, δt, dms, nsub; ds)
+    plan = SubbandPlan(fₕ, Δf, nf, δt, dms; nsub, ds)
     out = Matrix{Int32}(undef, nsamples(plan, nt), ndms(plan))
     t = @belapsed subdd!($out, $(transpose(It)), $plan)
     # Channel-samples per DM trial that direct dedispersion would sum.

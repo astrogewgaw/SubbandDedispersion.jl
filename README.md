@@ -36,18 +36,18 @@ using SubbandDedispersion
 # fₕ: centre of the highest channel (MHz), Δf: total bandwidth (MHz),
 # δt: sampling time (s), nsub: number of subbands (must divide nf).
 
-DMT = subdd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms, nsub)            # one column per DM
-DMT = subdd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms, nsub; ds = 2)    # downsampled subbands
+DMT = subdd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms; nsub)            # one column per DM
+DMT = subdd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms; nsub, ds = 2)    # downsampled subbands
 ```
 
-Like `prepsubband`, the subband DM defaults to the midpoint of the DM range. Set it with the `dmₛ` keyword. With `ds > 1`, the subbands are downsampled by summing `ds` adjacent samples before the second stage. Delays follow PRESTO's conventions and its dispersion constant (`1 / 0.000241` MHz² pc⁻¹ cm³ s), rounded to the nearest sample, so they match `prepsubband`'s sample for sample.
+Like `prepsubband`, the subband DM defaults to the midpoint of the DM range. Set it with the `dmₛ` keyword. With `ds > 1`, the subbands are downsampled by summing `ds` adjacent samples before the second stage. Delays follow PRESTO's conventions, with the dispersion constant `KDM = 4.1488064239 × 10³` MHz² pc⁻¹ cm³ s shared by every `*Dedispersion.jl` package, rounded to the nearest sample. (PRESTO's own constant, `1 / 0.000241`, differs by about 4 × 10⁻⁶, so a few rounded delays differ from `prepsubband`'s by one sample.)
 
 Only **fully dedispersed** samples are returned: every frequency channel contributes to each one. The output is an `nsamples × ndms` matrix, so each DM's time series is a contiguous column. Data too short to give even one such sample throws an `ArgumentError`.
 
 Both stages run on a tiled, SIMD-vectorised and multithreaded engine. Start Julia with `-t auto` to use every core. To dedisperse data repeatedly with the same parameters, build the plan once:
 
 ```julia
-plan = SubbandPlan(fₕ, Δf, nf, δt, dms, nsub; ds = 1, dmₛ = 100.0)
+plan = SubbandPlan(fₕ, Δf, nf, δt, dms; nsub, ds = 1, dmₛ = 100.0)
 out = subdd(I, plan)                       # nsamples(plan, nt) × ndms(plan)
 subdd!(out, I, plan)                       # in place
 ```
@@ -58,16 +58,40 @@ The engine reads each channel's samples contiguously, so an `nf × nt` matrix is
 out = subdd(transpose(It), plan)
 ```
 
-To dedisperse a long observation block by block, as `prepsubband` does, use a `SubbandDedisperser`. It keeps the samples that later outputs still need between blocks. Stacked in order, its outputs are exactly what `subdd` gives on the whole observation:
+To dedisperse a long observation block by block, as `prepsubband` does, use a `Dedisperser`. It keeps the samples that later outputs still need between blocks. Stacked in order, its outputs are exactly what `subdd` gives on the whole observation:
 
 ```julia
-sd = SubbandDedisperser(plan, UInt8)        # buffers the input as UInt8
+sd = Dedisperser(plan, UInt8)              # buffers the input as UInt8
 for block ∈ blocks                          # each an nf × nb matrix
     out = process!(sd, block)               # every output sample now ready
 end
 ```
 
 8-bit data is summed exactly into `Int32` outputs. Floating-point data keeps its own precision.
+
+## The shared API
+
+`SubbandDedispersion` is built on [**`DedispersionBase.jl`**](../DedispersionBase), and has the same API as its sibling packages: only the names, `subdd` and `SubbandPlan`, and the keywords of the plan change. Every form takes either a plain `nf × nt` matrix `I`, with the centre of its highest channel `fₕ` and its total bandwidth `Δf` (both in MHz) and its sampling time `δt` (in seconds), or a TimeDomainData `DynamicSpectrum` `spec`, which carries them, in either channel order. The latter returns `DMTransform`s, with their start time, sampling time and reference frequency set.
+
+```julia
+plan = SubbandPlan(fₕ, Δf, nf, δt, dms; nsub, kw...)             # any vector of DMs (pc cm⁻³)
+plan = SubbandPlan(fₕ, Δf, nf, δt, dmₗ, dmₕ, ndms; nsub, kw...)   # ndms DMs evenly spaced from dmₗ to dmₕ
+plan = SubbandPlan(spec, dms; nsub, kw...)                        # the band and sampling of a DynamicSpectrum
+
+out = subdd(I, plan)                                 # I: nf × nt, highest frequency first
+out = subdd(I, fₕ, Δf, δt, dms; nsub, kw...)                   # building the plan on the way
+out = subdd(I, fₕ, Δf, δt, dmₗ, dmₕ, ndms; nsub, kw...)
+dmt = subdd(spec, plan)                              # a DMTransform
+dmt = subdd(spec, dms; nsub, kw...)
+dmt = subdd(spec, dmₗ, dmₕ, ndms; nsub, kw...)
+subdd!(out, …)                                       # in place, for every form above
+
+sd = Dedisperser(plan)                             # a stream, block by block
+out = process!(sd, block)                          # every output sample now ready
+reset!(sd)                                         # start a new stream
+```
+
+`dedisperse` and `dedisperse!` do the same as `subdd` and `subdd!`, for the plan of any of these packages. Delays use the dispersion constant `KDM = 4.1488064239 × 10³` MHz² pc⁻¹ cm³ s.
 
 ## Example
 
@@ -85,7 +109,7 @@ using SubbandDedispersion
 # Skip the SIGPROC header: the data are 2000 samples of 96 8-bit channels.
 data = read("test/data/frb010724.fil")
 I = reshape(data[end-96*2000+1:end], 96, :)
-plan = SubbandPlan(1516.5, 288.0, 96, 1e-3, 275.0:1.0:475.0, 16)
+plan = SubbandPlan(1516.5, 288.0, 96, 1e-3, 275.0:1.0:475.0; nsub = 16)
 DMT = subdd(I, plan)                               # one column per DM
 ts = DMT[:, findfirst(==(375.0), dms(plan))]
 ```

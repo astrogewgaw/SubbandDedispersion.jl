@@ -13,31 +13,14 @@ forms subbands from channels (stage 1), and with `stride = 0` and subband
 delays it forms DMs from subbands (stage 2).
 
 Work is split into units of one output column over one time tile, claimed
-dynamically by `Threads.nthreads()` tasks. The column varies fastest, so units
-running at the same time read overlapping input.
+dynamically by `Threads.nthreads()` tasks, each with an accumulator of its own.
+The column varies fastest, so units running at the same time read overlapping
+input.
 """
 function shiftsum!(Y::AbstractMatrix{A}, X::AbstractMatrix, offs::AbstractMatrix{Int}, stride::Int) where {A}
     nout, ng = size(Y)
     nunits = cld(nout, TIME_TILE) * ng
-    ntasks = min(Threads.nthreads(), nunits)
-    next = Threads.Atomic{Int}(1)
-    if ntasks == 1
-        worker!(Y, X, offs, stride, next, nunits)
-    else
-        @sync for _ ∈ 1:ntasks
-            Threads.@spawn worker!(Y, X, offs, stride, next, nunits)
-        end
-    end
-    Y
-end
-
-"""
-Runs units of work, claimed from the shared counter `next`, with an accumulator
-owned by this task alone.
-"""
-function worker!(Y::AbstractMatrix{A}, X, offs, stride, next, nunits) where {A}
-    acc = Vector{A}(undef, TIME_TILE)
-    while (u = Threads.atomic_add!(next, 1)) ≤ nunits
+    tforeach(nunits; scratch=_ -> Vector{A}(undef, TIME_TILE)) do u, acc
         unit!(Y, X, offs, stride, acc, u)
     end
     Y
@@ -69,53 +52,13 @@ function unit!(Y::AbstractMatrix{A}, X, offs, stride, acc, u) where {A}
 end
 
 """
-    subdd!(out, I, plan::SubbandPlan)
+    dedisperse_kernel!(out, It, plan::SubbandPlan)
 
-Subband dedispersion of the `nf × nt` dynamic spectrum `I` at every DM in
-`plan`, into `out`, of size `nsamples(plan, nt) × ndms(plan)`. With `k = nf ÷
-nsub`,
-
-    S[t, s] = Σ_c I[c, t + plan.chandelays[c]]        (c in subband s)
-    D[u, s] = S[(u - 1) * ds + 1, s] + … + S[u * ds, s]
-    out[u, d] = Σ_s D[u + plan.subdelays[s, d], s]
-
-Only fully dedispersed samples are produced: every channel contributes to each.
-Runs on `Threads.nthreads()` tasks.
-
-Each channel's samples are read contiguously, so `I` is transposed first,
-unless it is a lazy transpose (`transpose(It)`, `It'` or
-`PermutedDimsArray(It, (2, 1))`) of time-first `nt × nf` data, which is used as
-is, without a copy.
+[`subdd!`](@ref) on time-first `nt × nf` data `It`, with `out` already checked.
 """
-subdd!(out::AbstractMatrix, I::AbstractMatrix{<:Real}, plan::SubbandPlan) = _dedisp!(out, timefirst(I), plan)
-
-"""
-    subdd(I, plan::SubbandPlan)
-
-Allocating version of [`subdd!`](@ref). Returns an
-`nsamples(plan, nt) × ndms(plan)` matrix; its eltype is `Int32` for 8-bit
-input, `Int64` for other integers and the input's own type for floats.
-"""
-function subdd(I::AbstractMatrix{T}, plan::SubbandPlan) where {T<:Real}
-    out = Matrix{acctype(T)}(undef, max(0, nsamples(plan, size(I, 2))), ndms(plan))
-    subdd!(out, I, plan)
-end
-
-"""
-    _dedisp!(out, It, plan)
-
-[`subdd!`](@ref) on time-first `nt × nf` data `It`.
-"""
-function _dedisp!(out::AbstractMatrix, It::AbstractMatrix{T}, plan::SubbandPlan) where {T<:Real}
-    nt, nf = size(It)
-    nf == plan.nf || throw(DimensionMismatch("input has $nf channels, plan has $(plan.nf)"))
-    nout = nsamples(plan, nt)
-    nout ≥ 1 || throw(ArgumentError(
-        "$nt samples are too few to dedisperse fully: the largest delay is " *
-        "$(plan.maxchan) + $(plan.ds) × $(plan.maxsub) samples"))
-    size(out) == (nout, ndms(plan)) ||
-        throw(DimensionMismatch("output has size $(size(out)), expected $((nout, ndms(plan)))"))
-
+function dedisperse_kernel!(out::AbstractMatrix, It::AbstractMatrix{T}, plan::SubbandPlan) where {T<:Real}
+    nf = size(It, 2)
+    nout = size(out, 1)
     A = acctype(T)
     nds = nout + plan.maxsub
     S = Matrix{A}(undef, nds * plan.ds, plan.nsub)
