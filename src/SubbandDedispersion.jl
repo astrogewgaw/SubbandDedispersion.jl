@@ -7,7 +7,7 @@ on a tiled, multithreaded engine driven by a precomputed
 ([`Dedisperser`](@ref)).
 
 [`subdd`](@ref) takes either a plain `nf × nt` matrix with its frequencies and
-sampling time, or a TimeDomainData `DynamicSpectrum`, which carries them and
+sampling time, or a TimeDomainRadioData `DynamicSpectrum`, which carries them and
 gives a `DMTransform`.
 """
 module SubbandDedispersion
@@ -16,8 +16,8 @@ using DedispersionBase: @dedispersion_api, @planforms, AbstractDedispersionPlan,
     acctype, chanfreq, checkband, checkdms, dedisperse, dedisperse!, delay, process!, reset!, tforeach,
     timefirst
 import DedispersionBase: consumed, dedisperse_kernel!, maxdelaytext, outsampletime
-using TimeDomainData: DynamicSpectrum
-import TimeDomainData: dms, nchans, ndms, nsamples
+using TimeDomainRadioData: DynamicSpectrum
+import TimeDomainRadioData: dms, nchans, ndms, nsamples
 
 export Dedisperser, SubbandPlan, dedisperse, dedisperse!, dms, ndms, nsamples, process!, reset!, subdd,
     subdd!
