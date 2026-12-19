@@ -7,7 +7,7 @@
 using Pkg
 # `[sources]` in bench/Project.toml needs Julia 1.11; before that, it is
 # ignored and the registered release would be benchmarked instead.
-VERSION < v"1.11" && Pkg.develop(path = dirname(@__DIR__))
+VERSION < v"1.11" && Pkg.develop(; path = dirname(@__DIR__))
 Pkg.instantiate()
 
 using BenchmarkTools
@@ -22,13 +22,21 @@ const CASES = [
 ]
 
 println("Threads: ", Threads.nthreads())
-for (; nf, nt, dms, nsub, ds) ∈ CASES
+for (; nf, nt, dms, nsub, ds) in CASES
     It = rand(UInt8, nt, nf)
     plan = SubbandPlan(fₕ, Δf, nf, δt, dms; nsub, ds)
     out = Matrix{Int32}(undef, nsamples(plan, nt), ndms(plan))
     t = @belapsed subdd!($out, $(transpose(It)), $plan)
     # Channel-samples per DM trial that direct dedispersion would sum.
     rate = nf * nsamples(plan, nt) * ds * ndms(plan) / t
-    println(plan, ", nt = ", nt, ": ", round(1e3t; sigdigits = 3), " ms (",
-        round(rate / 1e9; sigdigits = 3), " G effective channel-samples/s)")
+    println(
+        plan,
+        ", nt = ",
+        nt,
+        ": ",
+        round(1.0e3t; sigdigits = 3),
+        " ms (",
+        round(rate / 1.0e9; sigdigits = 3),
+        " G effective channel-samples/s)",
+    )
 end

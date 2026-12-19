@@ -40,18 +40,21 @@ struct SubbandPlan <: AbstractDedispersionPlan
 end
 
 function SubbandPlan(
-    fₕ::Real,
-    Δf::Real,
-    nf::Integer,
-    δt::Real,
-    dms::AbstractVector{<:Real};
-    nsub::Integer,
-    ds::Integer = 1,
-    dmₛ::Real = isempty(dms) ? 0.0 : (minimum(dms) + maximum(dms)) / 2,
-)
+        fₕ::Real,
+        Δf::Real,
+        nf::Integer,
+        δt::Real,
+        dms::AbstractVector{<:Real};
+        nsub::Integer,
+        ds::Integer = 1,
+        dmₛ::Real = isempty(dms) ? 0.0 : (minimum(dms) + maximum(dms)) / 2,
+    )
     checkband(fₕ, Δf, nf, δt)
-    1 ≤ nsub ≤ nf || throw(ArgumentError("need between 1 and nf = $nf subbands, got nsub = $nsub"))
-    nf % nsub == 0 || throw(ArgumentError("nf = $nf channels do not split evenly into nsub = $nsub subbands"))
+    1 ≤ nsub ≤ nf ||
+        throw(ArgumentError("need between 1 and nf = $nf subbands, got nsub = $nsub"))
+    nf % nsub == 0 || throw(
+        ArgumentError("nf = $nf channels do not split evenly into nsub = $nsub subbands"),
+    )
     ds ≥ 1 || throw(ArgumentError("downsampling factor must be positive, got ds = $ds"))
     checkdms(dms)
     dmₛ ≥ 0 || throw(ArgumentError("subband DM must be non-negative, got dmₛ = $dmₛ"))
@@ -60,9 +63,19 @@ function SubbandPlan(
     k = nf ÷ nsub
     freq(c) = chanfreq(fₕ, Δf, nf, c)
     top(s) = freq((s - 1) * k + 1)
-    chandelays = [delay(freq(c), top(cld(c, k)), δt, dmₛ) for c ∈ 1:nf]
-    subdelays = [delay(top(s), fₕ, ds * δt, dm) for s ∈ 1:nsub, dm ∈ dms]
-    SubbandPlan(nf, nsub, ds, dms, dmₛ, chandelays, subdelays, maximum(chandelays), maximum(subdelays))
+    chandelays = [delay(freq(c), top(cld(c, k)), δt, dmₛ) for c in 1:nf]
+    subdelays = [delay(top(s), fₕ, ds * δt, dm) for s in 1:nsub, dm in dms]
+    return SubbandPlan(
+        nf,
+        nsub,
+        ds,
+        dms,
+        dmₛ,
+        chandelays,
+        subdelays,
+        maximum(chandelays),
+        maximum(subdelays),
+    )
 end
 
 """Number of channels of `plan`."""
@@ -93,6 +106,18 @@ outsampletime(plan::SubbandPlan, δt) = plan.ds * δt
 consumed(plan::SubbandPlan, nout) = nout * plan.ds
 
 function Base.show(io::IO, plan::SubbandPlan)
-    print(io, "SubbandPlan(", plan.nf, " channels in ", plan.nsub, " subbands, ", ndms(plan),
-        " DMs, dmₛ = ", plan.dmₛ, ", ds = ", plan.ds, ")")
+    return print(
+        io,
+        "SubbandPlan(",
+        plan.nf,
+        " channels in ",
+        plan.nsub,
+        " subbands, ",
+        ndms(plan),
+        " DMs, dmₛ = ",
+        plan.dmₛ,
+        ", ds = ",
+        plan.ds,
+        ")",
+    )
 end

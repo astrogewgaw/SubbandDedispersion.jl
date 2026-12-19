@@ -12,15 +12,30 @@ gives a `DMTransform`.
 """
 module SubbandDedispersion
 
-using DedispersionBase: @dedispersion_api, @planforms, AbstractDedispersionPlan, Dedisperser, KDM as 𝓓,
-    acctype, chanfreq, checkband, checkdms, dedisperse, dedisperse!, delay, process!, reset!, tforeach,
+using DedispersionBase:
+    KDM as 𝓓,
+    AbstractDedispersionPlan,
+    Dedisperser,
+    @dedispersion_api,
+    @planforms,
+    acctype,
+    chanfreq,
+    checkband,
+    checkdms,
+    dedisperse,
+    dedisperse!,
+    delay,
+    process!,
+    reset!,
+    tforeach,
     timefirst
-import DedispersionBase: consumed, dedisperse_kernel!, maxdelaytext, outsampletime
 using TimeDomainRadioData: DynamicSpectrum
+
+import DedispersionBase: consumed, dedisperse_kernel!, maxdelaytext, outsampletime
 import TimeDomainRadioData: dms, nchans, ndms, nsamples
 
-export Dedisperser, SubbandPlan, dedisperse, dedisperse!, dms, ndms, nsamples, process!, reset!, subdd,
-    subdd!
+export Dedisperser, SubbandPlan, dedisperse, dedisperse!, dms, ndms, nsamples, process!
+export reset!, subdd, subdd!
 
 include("plan.jl")
 include("kernels.jl")
@@ -28,6 +43,5 @@ include("engine.jl")
 
 @planforms SubbandPlan
 @dedispersion_api subdd subdd! SubbandPlan
-
 
 end

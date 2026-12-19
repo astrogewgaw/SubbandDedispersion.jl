@@ -17,13 +17,15 @@ dynamically by `Threads.nthreads()` tasks, each with an accumulator of its own.
 The column varies fastest, so units running at the same time read overlapping
 input.
 """
-function shiftsum!(Y::AbstractMatrix{A}, X::AbstractMatrix, offs::AbstractMatrix{Int}, stride::Int) where {A}
+function shiftsum!(
+        Y::AbstractMatrix{A}, X::AbstractMatrix, offs::AbstractMatrix{Int}, stride::Int
+    ) where {A}
     nout, ng = size(Y)
     nunits = cld(nout, TIME_TILE) * ng
-    tforeach(nunits; scratch=_ -> Vector{A}(undef, TIME_TILE)) do u, acc
-        unit!(Y, X, offs, stride, acc, u)
+    tforeach(nunits; scratch = _ -> Vector{A}(undef, TIME_TILE)) do u, acc
+        return unit!(Y, X, offs, stride, acc, u)
     end
-    Y
+    return Y
 end
 
 """Delays and sums output samples `t0 + 1 : t0 + cnt` of one column of `Y`."""
@@ -37,18 +39,18 @@ function unit!(Y::AbstractMatrix{A}, X, offs, stride, acc, u) where {A}
 
     fill!(view(acc, 1:cnt), zero(A))
     mfull = m - m % GROUP
-    @inbounds for j ∈ 1:GROUP:mfull
+    @inbounds for j in 1:GROUP:mfull
         cols = ntuple(k -> c0 + j + k - 1, Val(GROUP))
-        os = ntuple(k -> t0 + offs[j+k-1, g], Val(GROUP))
+        os = ntuple(k -> t0 + offs[j + k - 1, g], Val(GROUP))
         sumk!(acc, X, cols, os, cnt)
     end
-    @inbounds for j ∈ (mfull+1):m
+    @inbounds for j in (mfull + 1):m
         sumk!(acc, X, (c0 + j,), (t0 + offs[j, g],), cnt)
     end
-    @inbounds for i ∈ 1:cnt
-        Y[t0+i, g] = acc[i]
+    @inbounds for i in 1:cnt
+        Y[t0 + i, g] = acc[i]
     end
-    Y
+    return Y
 end
 
 """
@@ -56,7 +58,9 @@ end
 
 [`subdd!`](@ref) on time-first `nt × nf` data `It`, with `out` already checked.
 """
-function dedisperse_kernel!(out::AbstractMatrix, It::AbstractMatrix{T}, plan::SubbandPlan) where {T<:Real}
+function dedisperse_kernel!(
+        out::AbstractMatrix, It::AbstractMatrix{T}, plan::SubbandPlan
+    ) where {T <: Real}
     nf = size(It, 2)
     nout = size(out, 1)
     A = acctype(T)
@@ -64,5 +68,5 @@ function dedisperse_kernel!(out::AbstractMatrix, It::AbstractMatrix{T}, plan::Su
     S = Matrix{A}(undef, nds * plan.ds, plan.nsub)
     shiftsum!(S, It, reshape(plan.chandelays, :, plan.nsub), nf ÷ plan.nsub)
     D = plan.ds == 1 ? S : downsample!(Matrix{A}(undef, nds, plan.nsub), S, plan.ds)
-    shiftsum!(out, D, plan.subdelays, 0)
+    return shiftsum!(out, D, plan.subdelays, 0)
 end
